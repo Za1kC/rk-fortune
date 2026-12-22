@@ -125,6 +125,41 @@
             animation: popZoom 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
             z-index: 10;
         }
+	/* 🎰 中間倒數/亂跳用嘅特大波波（顏色刻意同 6 粒固定波波唔同） */
+        .spin-stage {
+            display: none;
+            justify-content: center;
+            align-items: center;
+            margin: 10px auto 25px auto;
+            min-height: 135px;
+        }
+
+        .spin-stage.active {
+            display: flex;
+        }
+
+        .spin-ball {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            font-size: 3rem;
+            font-weight: bold;
+            color: #FFFFFF;
+            background: radial-gradient(circle at 30% 25%, #FFE4EC 0%, #FF5E8E 48%, #9B1D64 100%);
+            border: 4px solid #FFF8DC;
+            box-shadow: 0 14px 30px rgba(155, 29, 100, 0.35), inset -6px -6px 16px rgba(0, 0, 0, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            animation: spinWobble 0.28s infinite alternate ease-in-out;
+        }
+
+        @keyframes spinWobble {
+            0% { transform: scale(0.96) rotate(-6deg); }
+            100% { transform: scale(1.06) rotate(6deg); }
+        }
+
 
         /* 🎨 六個波波專屬顏色 */
         .ball:nth-child(1) { background: radial-gradient(circle at 30% 30%, #ffffff 0%, #F1E5AC 45%, #D4AF37 100%); color: #5A4A42; } 
@@ -242,15 +277,69 @@
                 statusMessage.innerText = '📱 觀眾同步模式：已成功連線，等待 Master 抽獎...';
             }
 
+	let spinInterval = null;
+        let masterTimer = null;
+        let isRollingNow = false;
+        let lastDrawnCount = 0;
+
+        function startRandomSpin() {
+            stopRandomSpin();
+            const stage = document.getElementById('spinStage');
+            const spinBall = document.getElementById('spinBall');
+            stage.classList.add('active');
+
+            spinInterval = setInterval(() => {
+                const randNum = Math.floor(Math.random() * 49) + 1;
+                spinBall.innerText = String(randNum).padStart(2, '0');
+            }, 65);
+        }
+
+        function stopRandomSpin() {
+            if (spinInterval) {
+                clearInterval(spinInterval);
+                spinInterval = null;
+            }
+            const stage = document.getElementById('spinStage');
+            stage.classList.remove('active');
+        }
+
+        function init() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const drawBtn = document.getElementById('drawBtn');
+            const resetBtn = document.getElementById('resetBtn');
+            const statusMessage = document.getElementById('statusMessage');
+
+            if (urlParams.get('mode') === 'master') {
+                isMaster = true;
+                drawBtn.style.display = 'inline-block';
+                resetBtn.style.display = 'inline-block';
+                statusMessage.innerText = '🔮 控制端模式 (Master)：您可以控制全場抽獎';
+            } else {
+                statusMessage.innerText = '📱 觀眾同步模式：已成功連線，等待 Master 抽獎...';
+            }
+
             onValue(statusRef, (snapshot) => {
-                const data = snapshot.val();
-                currentCountInDB = data ? data.drawnCount : 0;
-                
-                const isNewBall = currentCountInDB > previousCount;
-                updateScreenBalls(currentCountInDB, isNewBall);
-                previousCount = currentCountInDB;
+                const data = snapshot.val() || {};
+                currentCountInDB = typeof data.drawnCount === 'number' ? data.drawnCount : 0;
+                isRollingNow = Boolean(data.rolling);
+
+                if (isRollingNow) {
+                    startRandomSpin();
+                    if (isMaster) {
+                        drawBtn.disabled = true;
+                        drawBtn.innerText = '🎲 攪珠轉動中...';
+                        resetBtn.disabled = true;
+                    }
+                    return;
+                }
+
+                stopRandomSpin();
+                const hasNewBall = currentCountInDB > lastDrawnCount;
+                updateScreenBalls(currentCountInDB, hasNewBall);
+                lastDrawnCount = currentCountInDB;
 
                 if (isMaster) {
+                    resetBtn.disabled = false;
                     if (currentCountInDB >= luckyNumbers.length) {
                         drawBtn.innerText = '🎉 抽獎完成 🎉';
                         drawBtn.disabled = true;
@@ -262,42 +351,40 @@
             });
         }
 
-        function updateScreenBalls(count, isNewBall) {
-            for (let i = 0; i < luckyNumbers.length; i++) {
-                const ball = document.getElementById(`ball-${i}`);
-                ball.classList.remove('latest-pop');
-
-                if (i < count) {
-                    ball.innerText = luckyNumbers[i];
-                    ball.classList.add('show');
-
-                    if (isNewBall && i === count - 1) {
-                        ball.classList.add('latest-pop');
-                    }
-                } else {
-                    ball.innerText = '';
-                    ball.classList.remove('show');
-                }
-            }
-        }
-
         window.drawNextBall = function() {
-            if (!isMaster) return;
+            if (!isMaster || isRollingNow) return;
             if (currentCountInDB < luckyNumbers.length) {
+                const nextCount = currentCountInDB + 1;
                 set(statusRef, {
-                    drawnCount: currentCountInDB + 1
+                    drawnCount: currentCountInDB,
+                    rolling: true
                 });
+
+                if (masterTimer) clearTimeout(masterTimer);
+                masterTimer = setTimeout(() => {
+                    set(statusRef, {
+                        drawnCount: nextCount,
+                        rolling: false
+                    });
+                }, 3800); // 轉 3.8 秒後自動停出號碼
             }
         }
 
         window.resetLottery = function() {
             if (!isMaster) return;
             if (confirm("確定要重設抽獎狀態嗎？全場畫面將會清空。")) {
+                if (masterTimer) clearTimeout(masterTimer);
+                stopRandomSpin();
+                lastDrawnCount = 0;
                 set(statusRef, {
-                    drawnCount: 0
+                    drawnCount: 0,
+                    rolling: false
                 });
             }
         }
+
+
+
 
         init();
     </script>
@@ -307,6 +394,9 @@
     <div class="container">
         <h1>K&R fortune</h1>
         <div class="subtitle">✨ 終極大獎抽獎現場 ✨</div>
+	<div class="spin-stage" id="spinStage">
+            <div class="spin-ball" id="spinBall">01</div>
+        </div>
 
         <div class="balls-container" id="ballsContainer">
             <div class="ball" id="ball-0"></div>
