@@ -125,13 +125,17 @@
             animation: popZoom 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
             z-index: 10;
         }
-	/* 🎰 中間倒數/亂跳用嘅特大波波（顏色刻意同 6 粒固定波波唔同） */
+	/* 🎰 轉波期間：全螢幕置中置頂，後面保留原本版面做背景 */
         .spin-stage {
             display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 999;
             justify-content: center;
             align-items: center;
-            margin: 10px auto 25px auto;
-            min-height: 135px;
+            background: rgba(90, 74, 66, 0.28);
+            backdrop-filter: blur(4px);
+            pointer-events: none;
         }
 
         .spin-stage.active {
@@ -139,19 +143,19 @@
         }
 
         .spin-ball {
-            width: 120px;
-            height: 120px;
+            width: 210px;
+            height: 210px;
             border-radius: 50%;
-            font-size: 3rem;
+            font-size: 5.5rem;
             font-weight: bold;
             color: #FFFFFF;
             background: radial-gradient(circle at 30% 25%, #FFE4EC 0%, #FF5E8E 48%, #9B1D64 100%);
-            border: 4px solid #FFF8DC;
-            box-shadow: 0 14px 30px rgba(155, 29, 100, 0.35), inset -6px -6px 16px rgba(0, 0, 0, 0.25);
+            border: 6px solid #FFF8DC;
+            box-shadow: 0 22px 55px rgba(155, 29, 100, 0.5), inset -10px -10px 24px rgba(0, 0, 0, 0.28);
             display: flex;
             align-items: center;
             justify-content: center;
-            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            text-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
             animation: spinWobble 0.28s infinite alternate ease-in-out;
         }
 
