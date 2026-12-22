@@ -261,26 +261,9 @@
         let currentCountInDB = 0;
         let isMaster = false;
         let previousCount = 0;
-
-        function init() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const drawBtn = document.getElementById('drawBtn');
-            const resetBtn = document.getElementById('resetBtn');
-            const statusMessage = document.getElementById('statusMessage');
-
-            if (urlParams.get('mode') === 'master') {
-                isMaster = true;
-                drawBtn.style.display = 'inline-block';
-                resetBtn.style.display = 'inline-block';
-                statusMessage.innerText = '🔮 控制端模式 (Master)：您可以控制全場抽獎';
-            } else {
-                statusMessage.innerText = '📱 觀眾同步模式：已成功連線，等待 Master 抽獎...';
-            }
-
-	let spinInterval = null;
+        let spinInterval = null;
         let masterTimer = null;
         let isRollingNow = false;
-        let lastDrawnCount = 0;
 
         function startRandomSpin() {
             stopRandomSpin();
@@ -301,6 +284,25 @@
             }
             const stage = document.getElementById('spinStage');
             stage.classList.remove('active');
+        }
+
+        function updateScreenBalls(count, isNewBall) {
+            for (let i = 0; i < luckyNumbers.length; i++) {
+                const ball = document.getElementById(`ball-${i}`);
+                ball.classList.remove('latest-pop');
+
+                if (i < count) {
+                    ball.innerText = luckyNumbers[i];
+                    ball.classList.add('show');
+
+                    if (isNewBall && i === count - 1) {
+                        ball.classList.add('latest-pop');
+                    }
+                } else {
+                    ball.innerText = '';
+                    ball.classList.remove('show');
+                }
+            }
         }
 
         function init() {
@@ -334,9 +336,9 @@
                 }
 
                 stopRandomSpin();
-                const hasNewBall = currentCountInDB > lastDrawnCount;
+                const hasNewBall = currentCountInDB > previousCount;
                 updateScreenBalls(currentCountInDB, hasNewBall);
-                lastDrawnCount = currentCountInDB;
+                previousCount = currentCountInDB;
 
                 if (isMaster) {
                     resetBtn.disabled = false;
@@ -366,7 +368,7 @@
                         drawnCount: nextCount,
                         rolling: false
                     });
-                }, 3800); // 轉 3.8 秒後自動停出號碼
+                }, 3800);
             }
         }
 
@@ -375,7 +377,7 @@
             if (confirm("確定要重設抽獎狀態嗎？全場畫面將會清空。")) {
                 if (masterTimer) clearTimeout(masterTimer);
                 stopRandomSpin();
-                lastDrawnCount = 0;
+                previousCount = 0;
                 set(statusRef, {
                     drawnCount: 0,
                     rolling: false
@@ -383,11 +385,9 @@
             }
         }
 
-
-
-
         init();
     </script>
+
 </head>
 <body>
 
